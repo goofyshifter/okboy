@@ -752,7 +752,6 @@ internal object YouTubeResponseParser {
         fun recordContinuation(
             element: JsonElement?,
             sectionTitle: String? = null,
-            fromSectionList: Boolean = false,
         ) {
             // Header menus and track actions can carry tokens for other endpoints.
             val container = element.asObject()
@@ -777,7 +776,7 @@ internal object YouTubeResponseParser {
             sources.flatMap { it.findContinuationTokens() }.forEach { token ->
                 continuationTokens += token
                 if (token !in continuationBranches) {
-                    continuationBranches[token] = ContinuationBranch(token, sectionTitle, fromSectionList)
+                    continuationBranches[token] = ContinuationBranch(token, sectionTitle)
                 }
             }
         }
@@ -792,17 +791,6 @@ internal object YouTubeResponseParser {
                     continuationBranches[normalizedToken] = ContinuationBranch(normalizedToken, sectionTitle)
                 }
             }
-        }
-
-        fun recordSectionContinuation(
-            sectionList: JsonObject,
-            section: JsonObject,
-        ) {
-            // A cursor beside the playlist shelf belongs to the section list. A cursor inside it loads tracks.
-            val besidePlaylist =
-                "continuationItemRenderer" in section &&
-                    sectionList["contents"].asArray().orEmpty().any { it.asObject()?.containsKey("musicPlaylistShelfRenderer") == true }
-            recordContinuation(section, section.continuationSectionTitle(classifyPlaylistSuggestions), fromSectionList = besidePlaylist)
         }
 
         fun processContinuationItems(continuationItems: JsonArray) {
@@ -886,11 +874,11 @@ internal object YouTubeResponseParser {
                         }
                     } else {
                         processShelf(sectionObj, sections, browseIds, untitledShelfTitle, classifyPlaylistSuggestions)
-                        recordSectionContinuation(sectionList, sectionObj)
+                        recordContinuation(sectionObj, sectionObj.continuationSectionTitle(classifyPlaylistSuggestions))
                     }
                 }
 
-                recordContinuation(sectionList["continuations"], fromSectionList = true)
+                recordContinuation(sectionList["continuations"])
             }
 
         response.continuationContents?.let { cont ->
@@ -930,7 +918,7 @@ internal object YouTubeResponseParser {
                             defaultTitle = "Continuation",
                             classifyPlaylistSuggestions = classifyPlaylistSuggestions,
                         )
-                        recordSectionContinuation(sectionList, section)
+                        recordContinuation(section, section.continuationSectionTitle(classifyPlaylistSuggestions))
                         if (sections.values.sumOf { it.size } == before) {
                             parseItem(section)?.let { item ->
                                 sections["Continuation"] = sections["Continuation"].orEmpty() + item
@@ -938,7 +926,7 @@ internal object YouTubeResponseParser {
                         }
                     }
                 }
-                recordContinuation(sectionList["continuations"], fromSectionList = true)
+                recordContinuation(sectionList["continuations"])
             }
         }
 
